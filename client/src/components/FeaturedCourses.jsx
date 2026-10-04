@@ -1,6 +1,7 @@
 import CourseCard from "./CourseCard";
 import courses from "../data/courses";
 import "./FeaturedCourses.css";
+import { Link } from "react-router-dom";
 
 function FeaturedCourses() {
   const featuredCourses = courses.slice(0, 3);
@@ -24,13 +25,13 @@ function FeaturedCourses() {
             </p>
           </div>
 
-          <a
+          <Link
             className="featured-courses__view-all"
-            href="/courses"
+            to="/courses"
           >
             View all courses
             <span aria-hidden="true">→</span>
-          </a>
+          </Link>
         </div>
 
         <div className="featured-courses__grid">
