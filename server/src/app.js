@@ -11,6 +11,7 @@ import { env } from "./config/env.js";
 import { logger } from "./config/logger.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { notFoundHandler } from "./middleware/not-found.js";
+import { courseRouter } from "./routes/course.routes.js";
 import healthRouter from "./routes/health.routes.js";
 
 const app = express();
@@ -75,6 +76,7 @@ app.get("/", (req, res) => {
 });
 
 app.use("/api/v1/health", healthRouter);
+app.use("/api/v1/courses", courseRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
