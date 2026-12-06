@@ -20,6 +20,10 @@ const environmentSchema = z.object({
   LOG_LEVEL: z
     .enum(["trace", "debug", "info", "warn", "error", "fatal"])
     .default("info"),
+
+    MONGODB_URI: z
+    .string()
+    .min(1, "MONGODB_URI is required."),
 });
 
 const validationResult = environmentSchema.safeParse(process.env);

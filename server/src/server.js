@@ -1,63 +1,120 @@
 import app from "./app.js";
+import { connectDatabase, disconnectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 import { logger } from "./config/logger.js";
 
-const server = app.listen(env.PORT, () => {
-  logger.info(
-    {
-      port: env.PORT,
-      environment: env.NODE_ENV,
-    },
-    `PR Learning Lab API started at http://localhost:${env.PORT}`,
-  );
-});
-
-server.on("error", (error) => {
-  logger.fatal({ err: error }, "The HTTP server failed to start");
-  process.exitCode = 1;
-});
-
+let httpServer;
 let isShuttingDown = false;
 
-function shutDownServer(signal) {
+const startServer = async () => {
+  try {
+    /*
+     * The API must not accept requests until its database connection
+     * has been established successfully.
+     */
+    await connectDatabase();
+
+    httpServer = app.listen(env.PORT, () => {
+      logger.info(
+        {
+          port: env.PORT,
+          environment: env.NODE_ENV,
+        },
+        `PR Learning Lab API started at http://localhost:${env.PORT}`,
+      );
+    });
+  } catch (error) {
+    logger.fatal(
+      {
+        errorName: error.name,
+        errorMessage: error.message,
+      },
+      "The application could not start.",
+    );
+
+    process.exitCode = 1;
+  }
+};
+
+const shutdown = async (reason, exitCode = 0) => {
   if (isShuttingDown) {
     return;
   }
 
   isShuttingDown = true;
 
-  logger.info({ signal }, "Graceful server shutdown started");
+  logger.info({ reason }, "Graceful shutdown started.");
 
+  /*
+   * This timer prevents the application from hanging forever if an
+   * existing request or external connection refuses to close.
+   */
   const forcedShutdownTimer = setTimeout(() => {
-    logger.fatal("Graceful shutdown timed out. Forcing process termination.");
+    logger.fatal("Graceful shutdown timed out. Forcing process exit.");
     process.exit(1);
   }, 10_000);
 
   forcedShutdownTimer.unref();
 
-  server.close((error) => {
-    clearTimeout(forcedShutdownTimer);
+  try {
+    if (httpServer) {
+      await new Promise((resolve, reject) => {
+        httpServer.close((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
 
-    if (error) {
-      logger.error({ err: error }, "The HTTP server could not close cleanly");
-      process.exitCode = 1;
-      return;
+          resolve();
+        });
+      });
     }
 
-    logger.info("HTTP server closed successfully");
-    process.exitCode = 0;
-  });
-}
+    await disconnectDatabase();
 
-process.on("SIGINT", () => shutDownServer("SIGINT"));
-process.on("SIGTERM", () => shutDownServer("SIGTERM"));
+    clearTimeout(forcedShutdownTimer);
+
+    logger.info("Graceful shutdown completed.");
+    process.exit(exitCode);
+  } catch (error) {
+    clearTimeout(forcedShutdownTimer);
+
+    logger.error(
+      {
+        errorName: error.name,
+        errorMessage: error.message,
+      },
+      "An error occurred during graceful shutdown.",
+    );
+
+    process.exit(1);
+  }
+};
+
+process.on("SIGINT", () => {
+  void shutdown("SIGINT received", 0);
+});
+
+process.on("SIGTERM", () => {
+  void shutdown("SIGTERM received", 0);
+});
 
 process.on("unhandledRejection", (reason) => {
-  logger.fatal({ err: reason }, "Unhandled promise rejection");
-  shutDownServer("unhandledRejection");
+  logger.error({ reason }, "Unhandled promise rejection.");
+  void shutdown("Unhandled promise rejection", 1);
 });
 
 process.on("uncaughtException", (error) => {
-  logger.fatal({ err: error }, "Uncaught exception");
-  process.exit(1);
+  logger.fatal(
+    {
+      errorName: error.name,
+      errorMessage: error.message,
+      stack: error.stack,
+    },
+    "Uncaught exception.",
+  );
+
+  void shutdown("Uncaught exception", 1);
 });
+
+await startServer();
