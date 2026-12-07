@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import express from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
@@ -13,6 +14,7 @@ import { errorHandler } from "./middleware/error-handler.js";
 import { notFoundHandler } from "./middleware/not-found.js";
 import { courseRouter } from "./routes/course.routes.js";
 import healthRouter from "./routes/health.routes.js";
+import authRouter from "./routes/auth.routes.js";
 
 const app = express();
 
@@ -41,6 +43,8 @@ app.use(
     maxAge: 86400,
   }),
 );
+
+app.use(cookieParser());
 
 app.use(
   rateLimit({
@@ -76,6 +80,7 @@ app.get("/", (req, res) => {
 });
 
 app.use("/api/v1/health", healthRouter);
+app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/courses", courseRouter);
 
 app.use(notFoundHandler);
